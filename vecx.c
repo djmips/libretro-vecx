@@ -361,6 +361,21 @@ void (*vecx_cart_write_hook) (unsigned address, int bank, unsigned char data) = 
 int (*vecx_cart_read_hook) (unsigned address, int bank, unsigned char *data) = NULL;
 int vecx_flash_external = 0;
 void (*vecx_bank_hook) (int old_bank, int new_bank) = NULL;
+void (*vecx_pb6_drive_hook) (int low) = NULL;
+int (*vecx_pb6_sense_hook) (void) = NULL;
+static int pb6_driven_low = 0;   /* the VIA pulls PB6 low (output, latched 0) */
+
+/* Tell a PB6 device when the VIA starts or stops pulling the line low. */
+static void pb6_drive_check (unsigned orb, unsigned ddrb)
+{
+	int low = (ddrb & 0x40) && !(orb & 0x40);
+
+	if (low != pb6_driven_low)
+	{
+		pb6_driven_low = low;
+		if (vecx_pb6_drive_hook) vecx_pb6_drive_hook (low);
+	}
+}
 int vecx_get_bank (void) { return currentBank; }
 #endif
 
@@ -811,6 +826,9 @@ void setBank()
 }
 void setPB6FromVectrex(int tobe_via_orb, int  tobe_via_ddrb, int orbInitiated)
 {
+#ifdef VECX_HOOKS
+	pb6_drive_check (tobe_via_orb, tobe_via_ddrb);   /* before the return: 32K carts too */
+#endif
 	if (BANK_MAX <= 1) return;
 
 	int npb6 = tobe_via_orb & tobe_via_ddrb & 0x40; // all output (0x40)
@@ -1173,6 +1191,10 @@ unsigned char read8 (unsigned address)
 				{
 					data = data & (0xff-0x40); // ensure pb6 =0
 					data = data | (pb6_in); // ensure pb6 in value
+#ifdef VECX_HOOKS
+					if (vecx_pb6_sense_hook && vecx_pb6_sense_hook ())
+						data &= ~0x40;   /* a device holds the line low */
+#endif
 				}
 				else
 				{
@@ -1698,6 +1720,9 @@ static void vecx_do_reset (int cold)
 	e6809_reset ();
 	currentPB6 = 1;
 	currentIRQ = 1;
+#ifdef VECX_HOOKS
+	pb6_drive_check (via_orb, via_ddrb);   /* the VIA reset lets go of PB6 */
+#endif
 	
 	BANK_MAX = 1;
 	{

@@ -99,6 +99,14 @@ extern int (*vecx_cart_read_hook) (unsigned address, int bank, unsigned char *da
 /* nonzero: an external flash model owns cart writes; the built-in FLASH_SUPPORT
    sequence sniffing and ID answers are switched off */
 extern int vecx_flash_external;
+/* A device on the cart's PB6 line (a 1-Wire DS2430A EEPROM). The line is open
+   drain with a pull-up: the VIA pulls it low while PB6 is an output (DDRB bit 6)
+   latched at 0, and the device can pull it low too.
+   vecx_pb6_drive_hook: the VIA started (low = 1) or stopped (low = 0) pulling.
+   vecx_pb6_sense_hook: nonzero while the device holds the line low; reads of PB6
+   as an input then return 0. Neither changes the bank of a banked cart. */
+extern void (*vecx_pb6_drive_hook) (int low);
+extern int (*vecx_pb6_sense_hook) (void);
 #endif
 
 #endif
